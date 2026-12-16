@@ -1,13 +1,15 @@
-/* Basic consent mode: no Google request until analytics is explicitly accepted. */
+/* Basic consent mode: no Google or Metricool request until analytics is explicitly accepted. */
 (function () {
   'use strict';
   const ID = 'G-11TC9JGK9T';
-  const KEY = 'mb-analytics-consent-v1';
+  const KEY = 'mb-analytics-consent-v2';
   const MAX_AGE = 180 * 24 * 60 * 60 * 1000;
   let choice = null;
   let loaded = false;
   try {
     const saved = JSON.parse(localStorage.getItem(KEY));
+    const previous = JSON.parse(localStorage.getItem('mb-analytics-consent-v1'));
+    if (!saved && previous && previous.value === 'denied' && previous.at <= Date.now() && Date.now() - previous.at < MAX_AGE) choice = 'denied';
     if (saved && ['granted', 'denied'].includes(saved.value) &&
         saved.at <= Date.now() && Date.now() - saved.at < MAX_AGE) choice = saved.value;
   } catch (_) { /* Storage unavailable: require a choice for this page. */ }
@@ -41,6 +43,16 @@
     script.async = true;
     script.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
     document.head.appendChild(script);
+    // Metricool website tracker; load only after analytics consent.
+    const metricool = document.createElement('script');
+    metricool.async = true;
+    metricool.src = 'https://tracker.metricool.com/resources/be.js';
+    metricool.onload = function () {
+      if (choice === 'granted' && window.beTracker && typeof window.beTracker.t === 'function') {
+        window.beTracker.t({hash: '386eedf7649053d6ea9341fe47f0f7ec'});
+      }
+    };
+    document.head.appendChild(metricool);
   }
   document.addEventListener('click', function (event) {
     if (choice !== 'granted' || !loaded || window['ga-disable-' + ID]) return;
@@ -72,8 +84,8 @@
     panel.id = 'mb-consent';
     panel.setAttribute('aria-labelledby', 'mb-consent-title');
     panel.innerHTML = '<h2 id="mb-consent-title">Měření návštěvnosti</h2>' +
-      '<p>S vaším souhlasem používáme Google Analytics, abychom zjistili, které stránky vám pomáhají. Bez souhlasu se analytika nenačte. Web i poptávkový formulář fungují při obou volbách.</p>' +
-      '<details><summary>Podrobnosti o měření</summary><p>Správcem webu je Miloš Bušek, Luční 659, 345 06 Kdyně, <a href="mailto:milosbusek@gmail.com">milosbusek@gmail.com</a>. Po povolení se společnosti Google předávají údaje o navštívené stránce, zařízení a interakci s webem. Google při spojení zpracovává také IP adresu; GA4 ji neukládá. Analytické cookies _ga a _ga_* rozlišují návštěvy a mohou být uloženy až 6 měsíců. Reklamní personalizaci zde nepovolujeme.</p><p>Vaši volbu si pamatujeme v tomto prohlížeči 180 dní. Souhlas můžete kdykoli změnit nebo odvolat tlačítkem „Nastavení cookies“ v patičce. Odmítnutí nebo odvolání zastaví další měření na tomto webu. <a href="https://policies.google.com/technologies/partner-sites?hl=cs" target="_blank" rel="noopener noreferrer">Jak Google používá údaje z webů</a>.</p></details>' +
+      '<p>S vaším souhlasem používáme Google Analytics a Metricool, abychom zjistili, které stránky vám pomáhají. Bez souhlasu se analytika nenačte. Web i poptávkový formulář fungují při obou volbách.</p>' +
+      '<details><summary>Podrobnosti o měření</summary><p>Správcem webu je Miloš Bušek, Luční 659, 345 06 Kdyně, <a href="mailto:milosbusek@gmail.com">milosbusek@gmail.com</a>. Po povolení se společnosti Google předávají údaje o navštívené stránce, zařízení a interakci s webem. Google při spojení zpracovává také IP adresu; GA4 ji neukládá. Analytické cookies _ga a _ga_* rozlišují návštěvy a mohou být uloženy až 6 měsíců. Reklamní personalizaci zde nepovolujeme. Metricool zaznamenává návštěvy a zobrazené stránky a z IP adresy odvozuje přibližnou zemi a region návštěvy. Podle poskytovatele nepoužívá analytické cookies ani trvalé identifikátory návštěvníků. <a href="https://metricool.com/privacy-policy/" target="_blank" rel="noopener noreferrer">Zásady ochrany soukromí Metricool</a>.</p><p>Vaši volbu si pamatujeme v tomto prohlížeči 180 dní. Souhlas můžete kdykoli změnit nebo odvolat tlačítkem „Nastavení cookies“ v patičce. Odmítnutí nebo odvolání zastaví další měření na tomto webu. <a href="https://policies.google.com/technologies/partner-sites?hl=cs" target="_blank" rel="noopener noreferrer">Jak Google používá údaje z webů</a>.</p></details>' +
       '<div class="mb-consent-actions"><button type="button" data-choice="denied">Odmítnout</button><button type="button" data-choice="granted">Povolit analytiku</button></div>';
     panel.hidden = choice !== null;
     document.body.appendChild(panel);
@@ -101,7 +113,7 @@
       else {
         window['ga-disable-' + ID] = true;
         clearCookies();
-        // Unload the Google library as well, including any enhanced measurement listeners.
+        // Unload both analytics libraries, including any enhanced measurement listeners.
         if (previous === 'granted' || loaded) { location.reload(); return; }
       }
       if (returnFocus) returnFocus.focus();
